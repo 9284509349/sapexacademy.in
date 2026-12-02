@@ -1,0 +1,463 @@
+{
+  "entities": {
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Authorized Firebase Admin UIDs mapped to verified email, role, and granular RBAC permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Super Admin", "Admin"] },
+        "permissions": { "type": "object" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "role", "permissions", "active"]
+    },
+    "AcademySettingsPublic": {
+      "title": "AcademySettingsPublic",
+      "description": "Public academy branding (Brand Name, Circle Logo), contact info, UPI display details, theme preset, and chatbot UI settings.",
+      "type": "object",
+      "properties": {
+        "academyName": { "type": "string", "maxLength": 120 },
+        "circleLogoUrl": { "type": "string", "maxLength": 500000 },
+        "logoAlt": { "type": "string", "maxLength": 160 },
+        "sloganLine1": { "type": "string", "maxLength": 180 },
+        "sloganLine2": { "type": "string", "maxLength": 180 },
+        "contactEmail": { "type": "string", "maxLength": 180 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "contactWhatsApp": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "operatingHours": { "type": "string", "maxLength": 180 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["academyName", "contactEmail", "contactPhone"]
+    },
+    "AcademySettingsPrivate": {
+      "title": "AcademySettingsPrivate",
+      "description": "Admin-only automation credentials and private integration secrets.",
+      "type": "object",
+      "properties": {
+        "emailAutomation": { "type": "object" },
+        "whatsappSecrets": { "type": "object" },
+        "googleAppsScriptUrl": { "type": "string", "maxLength": 600 },
+        "googleSheetId": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Public academy training course catalog record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["SAP", "Other Courses"] },
+        "duration": { "type": "string", "maxLength": 60 },
+        "baseFees": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1200 }
+      },
+      "required": ["id", "code", "name", "category", "duration", "baseFees", "description"]
+    },
+    "SyllabusModule": {
+      "title": "SyllabusModule",
+      "description": "Structured course curriculum module.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "moduleNumber": { "type": "number" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "courseId", "moduleNumber", "title"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Enrolled student record including personal contact details, payment status, and portal authorization state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "courseEnrolled": { "type": "string", "maxLength": 160 },
+        "courseFees": { "type": "number" },
+        "finalPayableAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Paid", "Partially Paid", "Not Paid", "Pending Verification"] },
+        "portalAccessStatus": { "type": "string", "enum": ["locked_unpaid", "pending_approval", "unlocked_active", "rejected"] },
+        "submissionDateTime": { "type": "string", "maxLength": 64 },
+        "firebaseUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fullName", "email", "whatsappNumber", "courseEnrolled", "paymentStatus", "portalAccessStatus"]
+    },
+    "PaymentLog": {
+      "title": "PaymentLog",
+      "description": "Payment audit entry recorded for student course fees.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 140 },
+        "amount": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 64 },
+        "paymentMode": { "type": "string", "enum": ["UPI", "Bank Transfer", "Cash", "Other"] },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "studentId", "studentName", "amount", "paymentDate", "paymentMode"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Course enrollment promotional discount coupon.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "discountType": { "type": "string", "enum": ["percentage", "fixed"] },
+        "discountValue": { "type": "number" },
+        "active": { "type": "boolean" },
+        "usedCount": { "type": "number" }
+      },
+      "required": ["id", "code", "discountType", "discountValue", "active"]
+    },
+    "UserInquiry": {
+      "title": "UserInquiry",
+      "description": "Website, Corporate, Digital Products, or Chatbot student lead inquiry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 140 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "message": { "type": "string", "maxLength": 3000 },
+        "source": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["New", "Contacted", "Enrolled", "Archived"] }
+      },
+      "required": ["id", "timestamp", "name", "message", "source", "status"]
+    },
+    "KnowledgeRecord": {
+      "title": "KnowledgeRecord",
+      "description": "Verified AI chatbot ground knowledge entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 240 },
+        "content": { "type": "string", "maxLength": 8000 },
+        "isVerified": { "type": "boolean" },
+        "isEnabled": { "type": "boolean" }
+      },
+      "required": ["id", "category", "title", "content", "isVerified", "isEnabled"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Administrative and system audit log record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "actor": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 140 },
+        "details": { "type": "string", "maxLength": 2000 }
+      },
+      "required": ["id", "timestamp", "actor", "action", "details"]
+    },
+    "EmailMessageLog": {
+      "title": "EmailMessageLog",
+      "description": "Automated email notification dispatch log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "recipientEmail": { "type": "string", "maxLength": 180 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["sent", "queued", "simulated"] }
+      },
+      "required": ["id", "timestamp", "recipientEmail", "studentId", "status"]
+    },
+    "WhatsAppMessageLog": {
+      "title": "WhatsAppMessageLog",
+      "description": "Automated WhatsApp notification dispatch log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "recipientPhone": { "type": "string", "maxLength": 40 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["sent", "fallback_ready", "failed"] }
+      },
+      "required": ["id", "timestamp", "recipientPhone", "studentId", "status"]
+    },
+    "ChatbotLogEntry": {
+      "title": "ChatbotLogEntry",
+      "description": "Logged student question and grounded AI chatbot reply.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "formattedDate": { "type": "string", "maxLength": 64 },
+        "userQuery": { "type": "string", "maxLength": 2000 },
+        "botReply": { "type": "string", "maxLength": 8000 },
+        "category": { "type": "string", "maxLength": 64 },
+        "wasSuccessful": { "type": "boolean" }
+      },
+      "required": ["id", "timestamp", "formattedDate", "userQuery", "botReply", "wasSuccessful"]
+    },
+    "ChatbotUnansweredQuery": {
+      "title": "ChatbotUnansweredQuery",
+      "description": "Unanswered chatbot query queued for admin knowledge review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "query": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] }
+      },
+      "required": ["id", "timestamp", "query", "status"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Internal Admin dashboard staff account definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["Super Admin", "Admin", "Student"] },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "name", "email", "role", "active"]
+    },
+    "SapServerPackage": {
+      "title": "SapServerPackage",
+      "description": "Public SAP Enterprise Server Access subscription package without credentials.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 120 },
+        "sapVersion": { "type": "string", "maxLength": 120 },
+        "isAvailable": { "type": "boolean" },
+        "maxCapacity": { "type": "number" },
+        "activeUsersCount": { "type": "number" }
+      },
+      "required": ["id", "title", "category", "sapVersion", "isAvailable"]
+    },
+    "ServerCoupon": {
+      "title": "ServerCoupon",
+      "description": "Admin-managed discount coupon for SAP Server Access subscriptions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "discountType": { "type": "string", "enum": ["percentage", "fixed"] },
+        "discountValue": { "type": "number" },
+        "approvedByAdmin": { "type": "boolean" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "code", "discountType", "discountValue", "approvedByAdmin", "active"]
+    },
+    "ServerReferralCode": {
+      "title": "ServerReferralCode",
+      "description": "Admin-managed referral discount code for SAP Server Access.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "referrerName": { "type": "string", "maxLength": 120 },
+        "discountType": { "type": "string", "enum": ["percentage", "fixed"] },
+        "discountValue": { "type": "number" },
+        "approvedByAdmin": { "type": "boolean" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "code", "discountType", "discountValue", "approvedByAdmin", "active"]
+    },
+    "ServerAccessOrder": {
+      "title": "ServerAccessOrder",
+      "description": "SAP Server Access subscription purchase order and payment verification state.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 140 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "mobile": { "type": "string", "maxLength": 40 },
+        "serverId": { "type": "string", "maxLength": 128 },
+        "serverName": { "type": "string", "maxLength": 160 },
+        "durationMonths": { "type": "number" },
+        "finalPayableAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Pending", "Pending Verification", "Verified", "Rejected"] },
+        "accessStatus": { "type": "string", "enum": ["pending_payment", "pending_verification", "active", "expired", "suspended", "rejected"] },
+        "hasCredentials": { "type": "boolean" }
+      },
+      "required": ["orderId", "studentId", "studentName", "email", "mobile", "serverId", "paymentStatus", "accessStatus", "hasCredentials"]
+    },
+    "ServerVaultEntry": {
+      "title": "ServerVaultEntry",
+      "description": "Protected SAP Server credentials (host, SID, User ID, Password, GUI Software Link) isolated from public catalog.",
+      "type": "object",
+      "properties": {
+        "vaultId": { "type": "string", "maxLength": 200 },
+        "kind": { "type": "string", "enum": ["package_template", "order_provision"] },
+        "serverId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 180 },
+        "accessStatus": { "type": "string", "maxLength": 40 },
+        "hostAddress": { "type": "string", "maxLength": 200 },
+        "systemId": { "type": "string", "maxLength": 20 },
+        "systemNumber": { "type": "string", "maxLength": 20 },
+        "clientNumber": { "type": "string", "maxLength": 20 },
+        "username": { "type": "string", "maxLength": 120 },
+        "password": { "type": "string", "maxLength": 200 },
+        "guiSoftwareLink": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["vaultId", "kind", "serverId", "username", "password"]
+    },
+    "ServerGatewayConfig": {
+      "title": "ServerGatewayConfig",
+      "description": "Public UPI/Bank checkout configuration for SAP Server Access payments.",
+      "type": "object",
+      "properties": {
+        "upiId": { "type": "string", "maxLength": 120 },
+        "payeeName": { "type": "string", "maxLength": 140 },
+        "bankAccountName": { "type": "string", "maxLength": 140 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "accountNumberMasked": { "type": "string", "maxLength": 40 },
+        "ifscCode": { "type": "string", "maxLength": 30 },
+        "autoActivateVerifiedGateway": { "type": "boolean" },
+        "upiManualApprovalRequired": { "type": "boolean" }
+      },
+      "required": ["upiId", "payeeName", "bankName"]
+    },
+    "ServerAuditLog": {
+      "title": "ServerAuditLog",
+      "description": "Security and operational audit event log for SAP Server Access.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "actor": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "severity": { "type": "string", "enum": ["info", "success", "warning", "security"] }
+      },
+      "required": ["id", "timestamp", "actor", "action", "details", "severity"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing First Name, Last Name, Email, and sign-in provider.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-.@:]+$" },
+        "firstName": { "type": "string", "maxLength": 80 },
+        "lastName": { "type": "string", "maxLength": 80 },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "provider": { "type": "string", "enum": ["google", "apple", "facebook", "password"] },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "firstName", "lastName", "email", "provider"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Authorized Firebase admin registry documents keyed by Firebase Auth UID."
+    },
+    "/academy_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AcademySettingsPublic" },
+      "description": "Academy configuration partitioned into public display doc ('public') and admin-only secrets doc ('private')."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "SAPEX Academy public course catalog."
+    },
+    "/syllabus/{moduleId}": {
+      "schema": { "$ref": "#/entities/SyllabusModule" },
+      "description": "Structured course syllabus modules."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Enrolled student records with PII isolated to owner or Admin."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentLog" },
+      "description": "Course fee payment logs."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Promotional course coupons."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/UserInquiry" },
+      "description": "Lead inquiries created by visitors and read exclusively by Admin."
+    },
+    "/knowledge_records/{recordId}": {
+      "schema": { "$ref": "#/entities/KnowledgeRecord" },
+      "description": "Verified AI Advisor knowledge base entries."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Admin and system activity audit log."
+    },
+    "/email_logs/{logId}": {
+      "schema": { "$ref": "#/entities/EmailMessageLog" },
+      "description": "Email automation delivery log (Admin only)."
+    },
+    "/whatsapp_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WhatsAppMessageLog" },
+      "description": "WhatsApp automation delivery log (Admin only)."
+    },
+    "/chatbot_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ChatbotLogEntry" },
+      "description": "AI Chatbot interaction transcripts."
+    },
+    "/chatbot_unanswered/{queryId}": {
+      "schema": { "$ref": "#/entities/ChatbotUnansweredQuery" },
+      "description": "Queued unanswered questions for knowledge base expansion."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Admin user accounts managed by Super Admin."
+    },
+    "/server_packages/{serverId}": {
+      "schema": { "$ref": "#/entities/SapServerPackage" },
+      "description": "Public SAP Enterprise Server Access packages (zero credentials stored here)."
+    },
+    "/server_coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/ServerCoupon" },
+      "description": "Admin-approved SAP Server Access discount coupons."
+    },
+    "/server_referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/ServerReferralCode" },
+      "description": "Admin-approved referral discount codes."
+    },
+    "/server_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ServerAccessOrder" },
+      "description": "SAP Server Access orders with PII and payment proof isolated to owner or Admin."
+    },
+    "/server_vault/{vaultId}": {
+      "schema": { "$ref": "#/entities/ServerVaultEntry" },
+      "description": "Restricted SAP Server credentials vault accessible solely to Admin or verified active order owner."
+    },
+    "/server_gateway_config/{configId}": {
+      "schema": { "$ref": "#/entities/ServerGatewayConfig" },
+      "description": "Public checkout UPI/Bank payee configuration document ('public')."
+    },
+    "/server_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ServerAuditLog" },
+      "description": "Server Access security and provisioning audit logs."
+    },
+    "/user_profiles/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles storing firstName, lastName, email, and provider."
+    }
+  }
+}

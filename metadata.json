@@ -1,0 +1,6 @@
+{
+  "name": "SAPEX Academy Student Management System",
+  "description": "Professional and minimalist student management system for SAP and enterprise course admissions, fee tracking, and syllabus distribution with Google Sheets database integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

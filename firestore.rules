@@ -1,0 +1,719 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Reusable Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.@:]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email.lower() == 'rathodabhi.t20@gmail.com' ||
+        request.auth.token.email.lower() == 'academysapex@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function adminDoc() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (
+        isAdmin() &&
+        adminDoc().role == 'Super Admin'
+      );
+    }
+
+    function hasAdminPermission(perm) {
+      return isSuperAdmin() || (
+        isAdmin() &&
+        ('permissions' in adminDoc()) &&
+        (perm in adminDoc().permissions) &&
+        adminDoc().permissions[perm] == true
+      );
+    }
+
+    function isOwnerByEmail(emailValue) {
+      return isEmailVerified() && emailValue is string && request.auth.token.email.lower() == emailValue.lower();
+    }
+
+    // 3. Entity Validators (Validation Blueprints)
+    function isValidAdminPermissions(perms) {
+      return perms is map &&
+        perms.keys().hasAll([
+          'canManageStudents', 'canEditPayments', 'canDeleteRecords',
+          'canManageCourses', 'canExportCsv', 'canManageUsers', 'canEditSettings'
+        ]) &&
+        perms.keys().hasOnly([
+          'canManageStudents', 'canEditPayments', 'canDeleteRecords',
+          'canManageCourses', 'canExportCsv', 'canManageUsers', 'canEditSettings'
+        ]) &&
+        perms.canManageStudents is bool &&
+        perms.canEditPayments is bool &&
+        perms.canDeleteRecords is bool &&
+        perms.canManageCourses is bool &&
+        perms.canExportCsv is bool &&
+        perms.canManageUsers is bool &&
+        perms.canEditSettings is bool;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'permissions', 'active']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'role', 'permissions', 'active', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() <= 180 &&
+        data.role in ['Super Admin', 'Admin'] &&
+        isValidAdminPermissions(data.permissions) &&
+        data.active is bool &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll(['academyName', 'contactEmail', 'contactPhone']) &&
+        data.keys().hasOnly([
+          'academyName', 'circleLogoUrl', 'logoAlt', 'sloganLine1', 'sloganLine2',
+          'contactEmail', 'contactPhone', 'contactWhatsApp', 'address', 'operatingHours',
+          'aboutText', 'learningApproachText', 'autoSyncToSheets', 'upi', 'theme',
+          'whatsapp', 'emailAutomation', 'chatbot', 'compactFormSettings', 'updatedAt'
+        ]) &&
+        data.academyName is string && data.academyName.size() >= 1 && data.academyName.size() <= 120 &&
+        data.contactEmail is string && data.contactEmail.size() <= 180 &&
+        data.contactPhone is string && data.contactPhone.size() <= 40 &&
+        (!('circleLogoUrl' in data) || (data.circleLogoUrl is string && data.circleLogoUrl.size() <= 500000)) &&
+        (!('logoAlt' in data) || (data.logoAlt is string && data.logoAlt.size() <= 160)) &&
+        (!('sloganLine1' in data) || (data.sloganLine1 is string && data.sloganLine1.size() <= 200)) &&
+        (!('sloganLine2' in data) || (data.sloganLine2 is string && data.sloganLine2.size() <= 200)) &&
+        (!('contactWhatsApp' in data) || (data.contactWhatsApp is string && data.contactWhatsApp.size() <= 40)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('operatingHours' in data) || (data.operatingHours is string && data.operatingHours.size() <= 180)) &&
+        (!('aboutText' in data) || (data.aboutText is string && data.aboutText.size() <= 8000)) &&
+        (!('learningApproachText' in data) || (data.learningApproachText is string && data.learningApproachText.size() <= 8000)) &&
+        (!('autoSyncToSheets' in data) || data.autoSyncToSheets is bool) &&
+        (!('upi' in data) || data.upi is map) &&
+        (!('theme' in data) || data.theme is map) &&
+        (!('whatsapp' in data) || data.whatsapp is map) &&
+        (!('emailAutomation' in data) || data.emailAutomation is map) &&
+        (!('chatbot' in data) || data.chatbot is map) &&
+        (!('compactFormSettings' in data) || data.compactFormSettings is map) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPrivateSettings(data) {
+      return data.keys().hasAll(['updatedAt']) &&
+        data.keys().hasOnly(['emailAutomation', 'whatsappSecrets', 'googleAppsScriptUrl', 'googleSheetId', 'updatedAt']) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('googleAppsScriptUrl' in data) || (data.googleAppsScriptUrl is string && data.googleAppsScriptUrl.size() <= 600)) &&
+        (!('googleSheetId' in data) || (data.googleSheetId is string && data.googleSheetId.size() <= 200));
+    }
+
+    function isValidCourse(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'category', 'duration', 'baseFees', 'description']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'name', 'category', 'duration', 'baseFees', 'originalPrice',
+          'discountPercent', 'description', 'popular', 'brochureUrl', 'brochureFileName',
+          'brochureSize', 'modulesCount', 'thumbnailUrl'
+        ]) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() <= 40 &&
+        data.name is string && data.name.size() <= 140 &&
+        data.category in ['SAP', 'Other Courses'] &&
+        data.duration is string && data.duration.size() <= 60 &&
+        data.baseFees is number && data.baseFees >= 0 &&
+        data.description is string && data.description.size() <= 2000;
+    }
+
+    function isValidSyllabusModule(data) {
+      return data.keys().hasAll(['id', 'courseId', 'moduleNumber', 'title']) &&
+        data.keys().hasOnly(['id', 'courseId', 'moduleNumber', 'title', 'description', 'topics']) &&
+        isValidId(data.id) &&
+        data.courseId is string && data.courseId.size() <= 128 &&
+        data.moduleNumber is number && data.moduleNumber >= 0 &&
+        data.title is string && data.title.size() <= 240 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
+        (!('topics' in data) || (data.topics is list && data.topics.size() <= 50));
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+        'id', 'submissionDateTime', 'formattedDate', 'fullName', 'email',
+        'whatsappNumber', 'courseEnrolled', 'paymentStatus', 'portalAccessStatus'
+      ]) &&
+        data.keys().hasOnly([
+          'id', 'submissionDateTime', 'formattedDate', 'fullName', 'email',
+          'whatsappNumber', 'mobileNumber', 'city', 'state', 'highestQualification',
+          'specialization', 'studentType', 'currentCompany', 'currentJobRole',
+          'workExperience', 'admissionType', 'courseCategory', 'courseEnrolled',
+          'trainingRequirement', 'leadSource', 'couponCode', 'feedback', 'suggestions',
+          'enrollmentDate', 'batchName', 'requiresSapAccess', 'sapSystemVersion',
+          'sapAccessDuration', 'courseFees', 'discountAmount', 'finalPayableAmount',
+          'amountPaid', 'remainingBalance', 'paymentStatus', 'paymentDate',
+          'paymentMode', 'whatsAppDeliveryStatus', 'emailDeliveryStatus', 'referralCode',
+          'additionalNotes', 'paymentScreenshot', 'paymentVerificationStatus',
+          'transactionUtr', 'claimedPaidAmount', 'payerUpiId', 'verificationNotes',
+          'verifiedAt', 'verifiedBy', 'portalAccessStatus', 'portalPassword',
+          'portalAccessExpiry', 'portalAccessDeniedReason', 'firebaseUid'
+        ]) &&
+        isValidId(data.id) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 140 &&
+        data.email is string && data.email.size() <= 180 &&
+        data.whatsappNumber is string && data.whatsappNumber.size() <= 40 &&
+        data.courseEnrolled is string && data.courseEnrolled.size() <= 160 &&
+        data.paymentStatus in ['Paid', 'Partially Paid', 'Not Paid', 'Pending Verification'] &&
+        data.portalAccessStatus in ['locked_unpaid', 'pending_approval', 'unlocked_active', 'rejected'] &&
+        (!('paymentScreenshot' in data) || (data.paymentScreenshot is string && data.paymentScreenshot.size() <= 800000));
+    }
+
+    function isValidInquiryCreate(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'formattedDate', 'name', 'message', 'source', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'formattedDate', 'name', 'email', 'phone',
+          'courseOfInterest', 'message', 'source', 'status', 'notes',
+          'companyName', 'businessType', 'selectedProducts', 'estimatedBudget',
+          'teamSize', 'trainingMode', 'designation', 'city'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 3500 &&
+        data.source is string && data.source.size() <= 60 &&
+        data.status == 'New' &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('selectedProducts' in data) || (data.selectedProducts is list && data.selectedProducts.size() <= 20));
+    }
+
+    function isValidInquiryAdminWrite(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'formattedDate', 'name', 'message', 'source', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'formattedDate', 'name', 'email', 'phone',
+          'courseOfInterest', 'message', 'source', 'status', 'notes',
+          'companyName', 'businessType', 'selectedProducts', 'estimatedBudget',
+          'teamSize', 'trainingMode', 'designation', 'city'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 3500 &&
+        data.source is string && data.source.size() <= 60 &&
+        data.status in ['New', 'Contacted', 'Enrolled', 'Archived'] &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('selectedProducts' in data) || (data.selectedProducts is list && data.selectedProducts.size() <= 20)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000));
+    }
+
+    function isValidInquiryUpdate(data) {
+      return isValidInquiryAdminWrite(data) && data.id == existing().id;
+    }
+
+    function isValidKnowledgeRecord(data) {
+      return data.keys().hasAll(['id', 'category', 'title', 'content', 'isVerified', 'isEnabled']) &&
+        data.keys().hasOnly([
+          'id', 'category', 'title', 'content', 'sourceName', 'sourceUrl',
+          'isVerified', 'isEnabled', 'lastUpdated', 'tags', 'courseId'
+        ]) &&
+        isValidId(data.id) &&
+        data.category is string && data.category.size() <= 60 &&
+        data.title is string && data.title.size() <= 240 &&
+        data.content is string && data.content.size() <= 8000 &&
+        data.isVerified is bool &&
+        data.isEnabled is bool &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30));
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['id', 'code', 'discountType', 'discountValue', 'active']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'description', 'discountType', 'discountValue',
+          'validFrom', 'validUntil', 'active', 'applicableCourseIds',
+          'minPurchaseAmount', 'usageLimit', 'usedCount'
+        ]) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() <= 40 &&
+        data.discountType in ['percentage', 'fixed'] &&
+        data.discountValue is number && data.discountValue >= 0 &&
+        data.active is bool &&
+        (!('applicableCourseIds' in data) || (data.applicableCourseIds is list && data.applicableCourseIds.size() <= 50));
+    }
+
+    function isValidPaymentLog(data) {
+      return data.keys().hasAll(['id', 'studentId', 'studentName', 'amount', 'paymentDate', 'paymentMode']) &&
+        data.keys().hasOnly([
+          'id', 'studentId', 'studentName', 'amount', 'paymentDate',
+          'paymentMode', 'transactionRef', 'notes', 'recordedBy', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.studentId is string && data.studentId.size() <= 128 &&
+        data.studentName is string && data.studentName.size() <= 140 &&
+        data.amount is number && data.amount >= 0 &&
+        data.paymentMode in ['UPI', 'Bank Transfer', 'Cash', 'Other'];
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role', 'active']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'email', 'passwordHash', 'role', 'permissions',
+          'active', 'lastLogin', 'createdAt', 'authKind', 'sessionExpiresAt', 'accessDurationLabel'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() <= 120 &&
+        data.email is string && data.email.size() <= 180 &&
+        data.role in ['Super Admin', 'Admin', 'Student'] &&
+        data.active is bool;
+    }
+
+    function isValidEmailLog(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'recipientEmail', 'studentId', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'recipientEmail', 'studentId', 'studentName',
+          'subject', 'status', 'triggerType', 'courseEnrolled'
+        ]) &&
+        isValidId(data.id) &&
+        data.recipientEmail is string && data.recipientEmail.size() <= 180 &&
+        data.studentId is string && data.studentId.size() <= 128 &&
+        data.status in ['sent', 'queued', 'simulated'];
+    }
+
+    function isValidWhatsAppLog(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'recipientPhone', 'studentId', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'recipientPhone', 'studentId', 'studentName',
+          'status', 'messagePreview'
+        ]) &&
+        isValidId(data.id) &&
+        data.recipientPhone is string && data.recipientPhone.size() <= 40 &&
+        data.studentId is string && data.studentId.size() <= 128 &&
+        data.status in ['sent', 'fallback_ready', 'failed'];
+    }
+
+    function isValidServerPackage(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'sapVersion', 'isAvailable']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'serverType', 'moduleGroup', 'sapVersion',
+          'release', 'modules', 'practiceFeatures', 'tCodeAccess',
+          'configurationPermissions', 'developmentFacilities', 'projectFeatures',
+          'loginDetailsSummary', 'supportBackupInfo', 'systemRequirements',
+          'termsAndConditions', 'durationPlans', 'versionVariants', 'specialOfferText',
+          'couponEnabled', 'isAvailable', 'maxCapacity', 'activeUsersCount',
+          'sortOrder', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() <= 160 &&
+        data.category is string && data.category.size() <= 120 &&
+        data.sapVersion is string && data.sapVersion.size() <= 120 &&
+        data.isAvailable is bool &&
+        (!('modules' in data) || (data.modules is list && data.modules.size() <= 25)) &&
+        (!('durationPlans' in data) || (data.durationPlans is list && data.durationPlans.size() <= 10)) &&
+        (!('versionVariants' in data) || (data.versionVariants is list && data.versionVariants.size() <= 20));
+    }
+
+    function isValidServerCoupon(data) {
+      return data.keys().hasAll(['id', 'code', 'discountType', 'discountValue', 'approvedByAdmin', 'active']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'description', 'discountType', 'discountValue',
+          'validFrom', 'validUntil', 'active', 'approvedByAdmin',
+          'usageLimit', 'usedCount', 'applicableServerIds', 'minOrderAmount',
+          'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() <= 40 &&
+        data.discountType in ['percentage', 'fixed'] &&
+        data.discountValue is number && data.discountValue >= 0 &&
+        data.approvedByAdmin is bool &&
+        data.active is bool &&
+        (!('applicableServerIds' in data) || (data.applicableServerIds is list && data.applicableServerIds.size() <= 50));
+    }
+
+    function isValidServerReferral(data) {
+      return data.keys().hasAll(['id', 'code', 'referrerName', 'discountType', 'discountValue', 'approvedByAdmin', 'active']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'referrerName', 'referrerId', 'discountType',
+          'discountValue', 'rewardNote', 'active', 'approvedByAdmin',
+          'usageLimit', 'usedCount', 'validUntil', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() <= 40 &&
+        data.referrerName is string && data.referrerName.size() <= 140 &&
+        data.discountType in ['percentage', 'fixed'] &&
+        data.discountValue is number && data.discountValue >= 0 &&
+        data.approvedByAdmin is bool &&
+        data.active is bool;
+    }
+
+    function isValidServerOrder(data) {
+      return data.keys().hasAll([
+        'orderId', 'studentId', 'studentName', 'email', 'mobile',
+        'serverId', 'serverName', 'sapVersion', 'durationMonths',
+        'finalPayableAmount', 'paymentStatus', 'accessStatus', 'hasCredentials'
+      ]) &&
+        data.keys().hasOnly([
+          'orderId', 'studentId', 'studentName', 'studentType', 'email', 'mobile',
+          'serverId', 'serverName', 'sapVersion', 'durationMonths', 'originalPrice',
+          'sellingPrice', 'packageDiscount', 'couponCode', 'couponDiscount',
+          'referralCode', 'referralDiscount', 'finalPayableAmount',
+          'additionalRequirements', 'billingName', 'billingGstin', 'billingAddress',
+          'acceptedTerms', 'paymentMethod', 'transactionUtr', 'claimedPaidAmount',
+          'payerUpiId', 'paymentScreenshot', 'gatewayReference', 'paymentStatus',
+          'accessStatus', 'purchaseDate', 'activationDate', 'expiryDate',
+          'verificationNotes', 'verifiedBy', 'verifiedAt', 'renewalCount',
+          'parentOrderId', 'hasCredentials', 'guiSoftwareLink', 'createdAt',
+          'updatedAt', 'firebaseUid'
+        ]) &&
+        isValidId(data.orderId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 140 &&
+        data.email is string && data.email.size() <= 180 &&
+        data.mobile is string && data.mobile.size() <= 40 &&
+        data.durationMonths in [1, 3, 6, 12] &&
+        data.finalPayableAmount is number && data.finalPayableAmount >= 0 &&
+        data.paymentStatus in ['Pending', 'Pending Verification', 'Verified', 'Paid', 'Rejected'] &&
+        data.accessStatus in ['pending_payment', 'pending_verification', 'active', 'suspended', 'expired', 'rejected'] &&
+        data.hasCredentials is bool &&
+        (!('paymentScreenshot' in data) || (data.paymentScreenshot is string && data.paymentScreenshot.size() <= 800000));
+    }
+
+    function isValidServerVault(data) {
+      return data.keys().hasAll(['vaultId', 'kind', 'serverId', 'username', 'password']) &&
+        data.keys().hasOnly([
+          'vaultId', 'kind', 'serverId', 'versionName', 'orderId', 'ownerEmail',
+          'accessStatus', 'hostAddress', 'sapRouter', 'systemId', 'systemNumber',
+          'clientNumber', 'username', 'password', 'guiSoftwareLink', 'webGuiUrl',
+          'fioriUrl', 'connectionNotes', 'updatedAt'
+        ]) &&
+        data.vaultId is string && data.vaultId.size() <= 200 &&
+        data.kind in ['package_template', 'order_provision'] &&
+        data.serverId is string && data.serverId.size() <= 128 &&
+        data.username is string && data.username.size() <= 120 &&
+        data.password is string && data.password.size() <= 200;
+    }
+
+    function isValidGatewayConfig(data) {
+      return data.keys().hasAll(['upiId', 'payeeName', 'bankName']) &&
+        data.keys().hasOnly([
+          'upiId', 'payeeName', 'bankAccountName', 'bankName',
+          'accountNumberMasked', 'ifscCode', 'autoActivateVerifiedGateway',
+          'upiManualApprovalRequired', 'updatedAt'
+        ]) &&
+        data.upiId is string && data.upiId.size() <= 120 &&
+        data.payeeName is string && data.payeeName.size() <= 140 &&
+        data.bankName is string && data.bankName.size() <= 120;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'firstName', 'lastName', 'email', 'provider']) &&
+        data.keys().hasOnly([
+          'uid', 'firstName', 'lastName', 'displayName', 'email',
+          'provider', 'photoUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.firstName is string && data.firstName.size() <= 80 &&
+        data.lastName is string && data.lastName.size() <= 80 &&
+        data.email is string && data.email.size() <= 180 &&
+        data.provider in ['google', 'apple', 'facebook', 'password'] &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 160)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    // 4. Collection Rules
+
+    // Connection Probe
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Admin Registry (Super Admin RBAC authority)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin() || hasAdminPermission('canManageUsers'));
+      allow list: if isSuperAdmin() || hasAdminPermission('canManageUsers');
+      allow create: if isSuperAdmin() && isValidId(uid) && isValidAdminRecord(incoming()) && incoming().uid == uid;
+      allow update: if isSuperAdmin() &&
+        isValidId(uid) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == uid &&
+        (uid != request.auth.uid || isBootstrappedAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['role', 'active', 'permissions']));
+      allow delete: if isSuperAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // Academy Settings (Public UI Branding & Config vs Admin Secrets)
+    match /academy_settings/{settingId} {
+      allow get: if (settingId == 'public') || (settingId == 'private' && isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if hasAdminPermission('canEditSettings') && (
+        (settingId == 'public' && isValidPublicSettings(incoming())) ||
+        (settingId == 'private' && isValidPrivateSettings(incoming()))
+      );
+      allow delete: if isSuperAdmin() && isValidId(settingId);
+    }
+
+    // Public Catalog Collections
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId);
+      allow list: if isAdmin() || resource.data.baseFees >= 0;
+      allow create: if hasAdminPermission('canManageCourses') && isValidId(courseId) && isValidCourse(incoming());
+      allow update: if hasAdminPermission('canManageCourses') && isValidId(courseId) && isValidCourse(incoming()) && incoming().id == existing().id;
+      allow delete: if hasAdminPermission('canManageCourses') && isValidId(courseId);
+    }
+
+    match /syllabus/{moduleId} {
+      allow get: if isValidId(moduleId);
+      allow list: if isAdmin() || resource.data.moduleNumber >= 0;
+      allow create, update: if hasAdminPermission('canManageCourses') && isValidId(moduleId) && isValidSyllabusModule(incoming());
+      allow delete: if hasAdminPermission('canManageCourses') && isValidId(moduleId);
+    }
+
+    match /knowledge_records/{recordId} {
+      allow get: if isValidId(recordId);
+      allow list: if isAdmin() || resource.data.isEnabled == true;
+      allow create, update: if hasAdminPermission('canManageCourses') && isValidId(recordId) && isValidKnowledgeRecord(incoming());
+      allow delete: if hasAdminPermission('canManageCourses') && isValidId(recordId);
+    }
+
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create, update: if hasAdminPermission('canEditPayments') && isValidId(couponId) && isValidCoupon(incoming());
+      allow delete: if hasAdminPermission('canEditPayments') && isValidId(couponId);
+    }
+
+    // Public Server Access Catalog & Checkout Config (NO credentials stored here)
+    match /server_packages/{serverId} {
+      allow get: if isValidId(serverId);
+      allow list: if isAdmin() || resource.data.isAvailable == true;
+      allow create: if (hasAdminPermission('canManageCourses') || hasAdminPermission('canEditPayments')) && isValidId(serverId) && isValidServerPackage(incoming());
+      allow update: if (hasAdminPermission('canManageCourses') || hasAdminPermission('canEditPayments')) && isValidId(serverId) && isValidServerPackage(incoming()) && incoming().id == existing().id;
+      allow delete: if (hasAdminPermission('canManageCourses') || hasAdminPermission('canEditPayments')) && isValidId(serverId);
+    }
+
+    match /server_coupons/{couponId} {
+      allow get: if isValidId(couponId);
+      allow list: if isAdmin() || resource.data.approvedByAdmin == true;
+      allow create, update: if hasAdminPermission('canEditPayments') && isValidId(couponId) && isValidServerCoupon(incoming());
+      allow delete: if hasAdminPermission('canEditPayments') && isValidId(couponId);
+    }
+
+    match /server_referrals/{referralId} {
+      allow get: if isValidId(referralId);
+      allow list: if isAdmin() || resource.data.approvedByAdmin == true;
+      allow create, update: if hasAdminPermission('canEditPayments') && isValidId(referralId) && isValidServerReferral(incoming());
+      allow delete: if hasAdminPermission('canEditPayments') && isValidId(referralId);
+    }
+
+    match /server_gateway_config/{configId} {
+      allow get: if configId == 'public';
+      allow list: if isAdmin();
+      allow create, update: if (hasAdminPermission('canEditPayments') || hasAdminPermission('canEditSettings')) && configId == 'public' && isValidGatewayConfig(incoming());
+    }
+
+    // Protected Server Credentials Vault (Admin or verified active order owner only)
+    match /server_vault/{vaultId} {
+      allow get: if isValidId(vaultId) && (
+        isAdmin() || (
+          existing().kind == 'order_provision' &&
+          existing().accessStatus == 'active' &&
+          isOwnerByEmail(existing().ownerEmail)
+        )
+      );
+      allow list: if isAdmin();
+      allow create, update: if (hasAdminPermission('canEditPayments') || hasAdminPermission('canManageStudents')) && isValidId(vaultId) && isValidServerVault(incoming());
+      allow delete: if (hasAdminPermission('canDeleteRecords') || hasAdminPermission('canEditPayments')) && isValidId(vaultId);
+    }
+
+    // Student Records (PII Isolated)
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (
+        hasAdminPermission('canManageStudents') ||
+        hasAdminPermission('canEditPayments') ||
+        isOwnerByEmail(existing().email)
+      );
+      allow list: if isAdmin() || (isEmailVerified() && resource.data.email == request.auth.token.email.lower());
+      allow create: if isValidId(studentId) && isValidStudent(incoming()) && (
+        hasAdminPermission('canManageStudents') ||
+        hasAdminPermission('canEditPayments') || (
+          incoming().portalAccessStatus in ['locked_unpaid', 'pending_approval'] &&
+          (!('paymentVerificationStatus' in incoming()) || incoming().paymentVerificationStatus != 'Verified')
+        )
+      );
+      allow update: if isValidId(studentId) && isValidStudent(incoming()) && (
+        hasAdminPermission('canManageStudents') ||
+        hasAdminPermission('canEditPayments') || (
+          isOwnerByEmail(existing().email) &&
+          incoming().id == existing().id &&
+          incoming().email == existing().email &&
+          incoming().portalAccessStatus == 'pending_approval' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'paymentScreenshot', 'transactionUtr', 'claimedPaidAmount',
+            'payerUpiId', 'paymentVerificationStatus', 'paymentStatus',
+            'portalAccessStatus', 'verificationNotes'
+          ])
+        )
+      );
+      allow delete: if hasAdminPermission('canDeleteRecords') && isValidId(studentId);
+    }
+
+    // Server Access Orders (PII Isolated, Anti-Tampering State Machine)
+    match /server_orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        hasAdminPermission('canEditPayments') ||
+        hasAdminPermission('canManageStudents') ||
+        isOwnerByEmail(existing().email)
+      );
+      allow list: if isAdmin() || (isEmailVerified() && resource.data.email == request.auth.token.email.lower());
+      allow create: if isValidId(orderId) && isValidServerOrder(incoming()) && (
+        hasAdminPermission('canEditPayments') ||
+        hasAdminPermission('canManageStudents') || (
+          incoming().accessStatus == 'pending_payment' &&
+          incoming().paymentStatus == 'Pending' &&
+          incoming().hasCredentials == false
+        )
+      );
+      allow update: if isValidId(orderId) && isValidServerOrder(incoming()) && (
+        hasAdminPermission('canEditPayments') ||
+        hasAdminPermission('canManageStudents') || (
+          existing().accessStatus == 'pending_payment' &&
+          incoming().orderId == existing().orderId &&
+          incoming().email == existing().email &&
+          incoming().finalPayableAmount == existing().finalPayableAmount &&
+          incoming().hasCredentials == false &&
+          incoming().accessStatus == 'pending_verification' &&
+          incoming().paymentStatus == 'Pending Verification' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'paymentMethod', 'transactionUtr', 'claimedPaidAmount',
+            'payerUpiId', 'paymentScreenshot', 'paymentStatus',
+            'accessStatus', 'verificationNotes', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if hasAdminPermission('canDeleteRecords') && isValidId(orderId);
+    }
+
+    // Inquiries (Public Create, Admin Read/Manage)
+    match /inquiries/{inquiryId} {
+      allow get, list: if hasAdminPermission('canManageStudents');
+      allow delete: if hasAdminPermission('canDeleteRecords');
+      allow create: if isValidId(inquiryId) && (
+        (hasAdminPermission('canManageStudents') && isValidInquiryAdminWrite(incoming())) ||
+        isValidInquiryCreate(incoming())
+      );
+      allow update: if hasAdminPermission('canManageStudents') && isValidId(inquiryId) && isValidInquiryUpdate(incoming());
+    }
+
+    // Payments & Logs (Admin Read/Write)
+    match /payments/{paymentId} {
+      allow get, list: if hasAdminPermission('canEditPayments') || hasAdminPermission('canManageStudents');
+      allow delete: if hasAdminPermission('canDeleteRecords');
+      allow create, update: if hasAdminPermission('canEditPayments') && isValidId(paymentId) && isValidPaymentLog(incoming());
+    }
+
+    match /activity_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && incoming().keys().hasAll(['id', 'timestamp', 'actor', 'action', 'details']) &&
+        incoming().keys().hasOnly(['id', 'timestamp', 'actor', 'action', 'details']) &&
+        isValidId(incoming().id) &&
+        incoming().timestamp is string && incoming().timestamp.size() <= 64 &&
+        incoming().actor is string && incoming().actor.size() <= 120 &&
+        incoming().action is string && incoming().action.size() <= 140 &&
+        incoming().details is string && incoming().details.size() <= 2000;
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /server_audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && incoming().keys().hasAll(['id', 'timestamp', 'actor', 'action', 'details', 'severity']) &&
+        incoming().keys().hasOnly(['id', 'timestamp', 'actor', 'action', 'orderId', 'targetId', 'details', 'severity']) &&
+        isValidId(incoming().id) &&
+        incoming().timestamp is string && incoming().timestamp.size() <= 64 &&
+        incoming().actor is string && incoming().actor.size() <= 120 &&
+        incoming().action is string && incoming().action.size() <= 140 &&
+        incoming().severity in ['info', 'success', 'warning', 'security'] &&
+        incoming().details is string && incoming().details.size() <= 2000 &&
+        (!('orderId' in incoming()) || (incoming().orderId is string && incoming().orderId.size() <= 128)) &&
+        (!('targetId' in incoming()) || (incoming().targetId is string && incoming().targetId.size() <= 128));
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /email_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow delete: if isSuperAdmin();
+      allow create, update: if isAdmin() && isValidId(logId) && isValidEmailLog(incoming());
+    }
+
+    match /whatsapp_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow delete: if isSuperAdmin();
+      allow create, update: if isAdmin() && isValidId(logId) && isValidWhatsAppLog(incoming());
+    }
+
+    match /chatbot_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow update, delete: if hasAdminPermission('canManageCourses');
+      allow create: if isValidId(logId) && incoming().keys().hasAll(['id', 'timestamp', 'formattedDate', 'userQuery', 'botReply', 'wasSuccessful']) &&
+        incoming().keys().hasOnly(['id', 'timestamp', 'formattedDate', 'userQuery', 'botReply', 'category', 'sourcesUsed', 'wasSuccessful']) &&
+        isValidId(incoming().id) &&
+        incoming().timestamp is string && incoming().timestamp.size() <= 64 &&
+        incoming().formattedDate is string && incoming().formattedDate.size() <= 64 &&
+        incoming().userQuery is string && incoming().userQuery.size() <= 2000 &&
+        incoming().botReply is string && incoming().botReply.size() <= 8000 &&
+        incoming().wasSuccessful is bool &&
+        (!('category' in incoming()) || (incoming().category is string && incoming().category.size() <= 64)) &&
+        (!('sourcesUsed' in incoming()) || (incoming().sourcesUsed is list && incoming().sourcesUsed.size() <= 30));
+    }
+
+    match /chatbot_unanswered/{queryId} {
+      allow get, list: if isAdmin();
+      allow update, delete: if hasAdminPermission('canManageCourses');
+      allow create: if isValidId(queryId) && incoming().keys().hasAll(['id', 'timestamp', 'query', 'aiResponse', 'status']) &&
+        incoming().keys().hasOnly(['id', 'timestamp', 'query', 'aiResponse', 'status', 'notes', 'suggestedCategory']) &&
+        isValidId(incoming().id) &&
+        incoming().timestamp is string && incoming().timestamp.size() <= 64 &&
+        incoming().status == 'pending' &&
+        incoming().query is string && incoming().query.size() <= 2000 &&
+        incoming().aiResponse is string && incoming().aiResponse.size() <= 8000 &&
+        (!('notes' in incoming()) || (incoming().notes is string && incoming().notes.size() <= 2000)) &&
+        (!('suggestedCategory' in incoming()) || (incoming().suggestedCategory is string && incoming().suggestedCategory.size() <= 64));
+    }
+
+    match /users/{userId} {
+      allow get, list, delete: if isSuperAdmin() || hasAdminPermission('canManageUsers');
+      allow create, update: if (isSuperAdmin() || hasAdminPermission('canManageUsers')) && isValidId(userId) && isValidUserAccount(incoming());
+    }
+
+    match /user_profiles/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin() || hasAdminPermission('canManageUsers'));
+      allow list: if isSuperAdmin() || hasAdminPermission('canManageUsers');
+      allow create, update: if isSignedIn() && isValidId(uid) && request.auth.uid == uid && incoming().uid == uid && isValidUserProfile(incoming());
+      allow delete: if isSuperAdmin() && isValidId(uid);
+    }
+  }
+}
